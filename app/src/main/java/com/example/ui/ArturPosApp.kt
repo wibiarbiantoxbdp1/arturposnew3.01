@@ -294,7 +294,7 @@ fun ArturPosApp(viewModel: ArturPosViewModel) {
                         AppNavDestination.CRM -> CrmScreen(ui, viewModel)
                         AppNavDestination.SHIFT -> ShiftScreen(ui, viewModel)
                         AppNavDestination.ACCOUNTING -> AccountingScreen(ui, viewModel)
-                        AppNavDestination.REPORTS -> ReportsScreen(ui)
+                        AppNavDestination.REPORTS -> ReportsScreen(ui, viewModel)
                         AppNavDestination.ATTENDANCE -> AttendanceScreen(ui, viewModel)
                         AppNavDestination.USERS -> UsersRbacScreen(ui, viewModel)
                         AppNavDestination.SETTINGS -> SettingsScreen(ui, viewModel)
@@ -307,6 +307,9 @@ fun ArturPosApp(viewModel: ArturPosViewModel) {
             ThermalReceiptDialog(
                 transaction = ui.lastCompletedReceipt!!,
                 config = ui.state.config,
+                autoPrintOnOpen = ui.shouldAutoPrintReceipt,
+                onAutoPrintConsumed = { viewModel.consumeAutoPrintReceipt() },
+                onToast = { viewModel.showToast(it) },
                 onDismiss = { viewModel.dismissReceiptDialog() }
             )
         }

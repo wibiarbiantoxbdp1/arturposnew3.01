@@ -169,6 +169,7 @@ fun UsersRbacScreen(ui: PosUiState, viewModel: ArturPosViewModel) {
 @Composable
 fun SettingsScreen(ui: PosUiState, viewModel: ArturPosViewModel) {
     val cfg = ui.state.config
+    var tab by remember { mutableIntStateOf(0) }
     var storeName by remember(cfg.storeName) { mutableStateOf(cfg.storeName) }
     var storeAddress by remember(cfg.storeAddress) { mutableStateOf(cfg.storeAddress) }
     var storePhone by remember(cfg.storePhone) { mutableStateOf(cfg.storePhone) }
@@ -177,59 +178,71 @@ fun SettingsScreen(ui: PosUiState, viewModel: ArturPosViewModel) {
     var licenseInput by remember { mutableStateOf("") }
     var showResetConfirm by remember { mutableStateOf(false) }
 
-    Column(
-        modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(14.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)) {
-            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("Profil Outlet & Pajak", style = MaterialTheme.typography.titleMedium)
-                OutlinedTextField(value = storeName, onValueChange = { storeName = it }, label = { Text("Nama Toko / Outlet") }, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = storeAddress, onValueChange = { storeAddress = it }, label = { Text("Alamat") }, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = storePhone, onValueChange = { storePhone = it }, label = { Text("Telepon") }, modifier = Modifier.fillMaxWidth())
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(value = taxPct, onValueChange = { taxPct = it.filter(Char::isDigit) }, label = { Text("Pajak PB1/PPN %") }, modifier = Modifier.weight(1f))
-                    OutlinedTextField(value = servicePct, onValueChange = { servicePct = it.filter(Char::isDigit) }, label = { Text("Service Charge %") }, modifier = Modifier.weight(1f))
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text("Kertas Thermal:", style = MaterialTheme.typography.bodySmall)
-                    FilterChip(selected = cfg.paperSize == "58mm", onClick = { viewModel.updateConfig { it.copy(paperSize = "58mm") } }, label = { Text("58mm") })
-                    FilterChip(selected = cfg.paperSize == "80mm", onClick = { viewModel.updateConfig { it.copy(paperSize = "80mm") } }, label = { Text("80mm") })
-                }
-                Button(
-                    onClick = {
-                        viewModel.updateConfig {
-                            it.copy(
-                                storeName = storeName,
-                                storeAddress = storeAddress,
-                                storePhone = storePhone,
-                                defaultTaxPercent = taxPct.toDoubleOrNull() ?: it.defaultTaxPercent,
-                                defaultServicePercent = servicePct.toDoubleOrNull() ?: it.defaultServicePercent
-                            )
+    Column(modifier = Modifier.fillMaxSize().padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        TabRow(selectedTabIndex = tab) {
+            Tab(selected = tab == 0, onClick = { tab = 0 }, text = { Text("Toko", maxLines = 1) })
+            Tab(selected = tab == 1, onClick = { tab = 1 }, text = { Text("Printer", maxLines = 1) })
+            Tab(selected = tab == 2, onClick = { tab = 2 }, text = { Text("Struk", maxLines = 1) })
+            Tab(selected = tab == 3, onClick = { tab = 3 }, text = { Text("Lisensi", maxLines = 1) })
+        }
+
+        when (tab) {
+            0 -> Column(
+                modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)) {
+                    Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text("Profil Outlet & Pajak", style = MaterialTheme.typography.titleMedium)
+                        OutlinedTextField(value = storeName, onValueChange = { storeName = it }, label = { Text("Nama Toko / Outlet") }, modifier = Modifier.fillMaxWidth())
+                        OutlinedTextField(value = storeAddress, onValueChange = { storeAddress = it }, label = { Text("Alamat") }, modifier = Modifier.fillMaxWidth())
+                        OutlinedTextField(value = storePhone, onValueChange = { storePhone = it }, label = { Text("Telepon") }, modifier = Modifier.fillMaxWidth())
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedTextField(value = taxPct, onValueChange = { taxPct = it.filter(Char::isDigit) }, label = { Text("Pajak PB1/PPN %") }, modifier = Modifier.weight(1f))
+                            OutlinedTextField(value = servicePct, onValueChange = { servicePct = it.filter(Char::isDigit) }, label = { Text("Service Charge %") }, modifier = Modifier.weight(1f))
                         }
-                    },
-                    modifier = Modifier.fillMaxWidth().height(48.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = Navy900, contentColor = Cyan400)
-                ) { Text("Simpan Pengaturan") }
-            }
-        }
-
-        Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), border = BorderStroke(1.dp, Cyan500.copy(alpha = 0.45f))) {
-            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Lisensi Artur POS", style = MaterialTheme.typography.titleMedium)
-                Text("Aktif: ${ui.state.license.code} (${ui.state.license.plan} • ${ui.state.license.status})", style = MaterialTheme.typography.bodySmall, fontFamily = JetBrainsMonoFontFamily)
-                OutlinedTextField(value = licenseInput, onValueChange = { licenseInput = it.uppercase() }, placeholder = { Text("ARTUR-PRO-XXXX-XXXX") }, modifier = Modifier.fillMaxWidth())
-                Button(onClick = { viewModel.activateLicense(licenseInput); licenseInput = "" }, modifier = Modifier.fillMaxWidth()) {
-                    Text("Aktivasi Kode Lisensi")
+                        Button(
+                            onClick = {
+                                viewModel.updateConfig {
+                                    it.copy(
+                                        storeName = storeName,
+                                        storeAddress = storeAddress,
+                                        storePhone = storePhone,
+                                        defaultTaxPercent = taxPct.toDoubleOrNull() ?: it.defaultTaxPercent,
+                                        defaultServicePercent = servicePct.toDoubleOrNull() ?: it.defaultServicePercent
+                                    )
+                                }
+                            },
+                            modifier = Modifier.fillMaxWidth().height(48.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = Navy900, contentColor = Cyan400)
+                        ) { Text("Simpan Profil Outlet") }
+                    }
                 }
             }
-        }
+            1 -> PrinterConnectionSetupTab(config = cfg, viewModel = viewModel)
+            2 -> ReceiptDesignerTab(config = cfg, viewModel = viewModel)
+            3 -> Column(
+                modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), border = BorderStroke(1.dp, Cyan500.copy(alpha = 0.45f))) {
+                    Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("Lisensi Artur POS", style = MaterialTheme.typography.titleMedium)
+                        Text("Aktif: ${ui.state.license.code} (${ui.state.license.plan} • ${ui.state.license.status})", style = MaterialTheme.typography.bodySmall, fontFamily = JetBrainsMonoFontFamily)
+                        OutlinedTextField(value = licenseInput, onValueChange = { licenseInput = it.uppercase() }, placeholder = { Text("ARTUR-PRO-XXXX-XXXX") }, modifier = Modifier.fillMaxWidth())
+                        Button(onClick = { viewModel.activateLicense(licenseInput); licenseInput = "" }, modifier = Modifier.fillMaxWidth()) {
+                            Text("Aktivasi Kode Lisensi")
+                        }
+                    }
+                }
 
-        OutlinedButton(
-            onClick = { showResetConfirm = true },
-            modifier = Modifier.fillMaxWidth().height(48.dp),
-            colors = ButtonDefaults.outlinedButtonColors(contentColor = Rose600)
-        ) { Text("Reset Data ke Default Awal") }
+                OutlinedButton(
+                    onClick = { showResetConfirm = true },
+                    modifier = Modifier.fillMaxWidth().height(48.dp),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = Rose600)
+                ) { Text("Reset Data ke Default Awal") }
+            }
+        }
     }
 
     if (showResetConfirm) {

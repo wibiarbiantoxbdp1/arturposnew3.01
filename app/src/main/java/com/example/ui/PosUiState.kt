@@ -45,6 +45,7 @@ data class PosUiState(
     val posSelectedClassId: String = "ALL",
     val lastCompletedReceipt: Transaction? = null,
     val showReceiptDialog: Boolean = false,
+    val shouldAutoPrintReceipt: Boolean = false,
     val showAiSheet: Boolean = false,
     val chatMessages: List<ChatMessage> = listOf(
         ChatMessage(

@@ -26,6 +26,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
@@ -38,9 +39,11 @@ import com.example.data.*
 import com.example.ui.ArturPosViewModel
 import com.example.ui.PosUiState
 import com.example.ui.theme.*
+import com.example.util.ThermalPrinterHelper
 import com.example.util.buildThermalReceiptText
 import com.example.util.formatRupiah
 import com.example.util.productDrawableRes
+import kotlinx.coroutines.launch
 
 @Composable
 fun PosScreen(
@@ -906,9 +909,27 @@ private fun CheckoutDialog(
 fun ThermalReceiptDialog(
     transaction: Transaction,
     config: StoreConfig,
+    autoPrintOnOpen: Boolean = false,
+    onAutoPrintConsumed: () -> Unit = {},
+    onToast: (String) -> Unit = {},
     onDismiss: () -> Unit
 ) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val receiptText = remember(transaction, config) { buildThermalReceiptText(transaction, config) }
+    var isPrinting by remember { mutableStateOf(false) }
+
+    LaunchedEffect(transaction.id) {
+        if (autoPrintOnOpen) {
+            onAutoPrintConsumed()
+            isPrinting = true
+            val res = ThermalPrinterHelper.sendToConfiguredPrinter(
+                context, receiptText, config, "ArturPOS-${transaction.billNumber}"
+            )
+            isPrinting = false
+            onToast("Auto-Print: ${res.message}")
+        }
+    }
 
     Dialog(onDismissRequest = onDismiss) {
         Surface(
@@ -922,7 +943,15 @@ fun ThermalReceiptDialog(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text("Struk Thermal (${config.paperSize})", style = MaterialTheme.typography.titleMedium)
+                    Column {
+                        Text("Struk Thermal (${config.paperSize})", style = MaterialTheme.typography.titleMedium)
+                        Text(
+                            "Mode: ${config.printerMode.uppercase()}" +
+                                if (config.printerMode == "bluetooth" && config.printerBluetoothName.isNotBlank()) " • ${config.printerBluetoothName}" else "",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = Brand600
+                        )
+                    }
                     IconButton(onClick = onDismiss) {
                         Icon(Icons.Filled.Close, contentDescription = "Tutup")
                     }
@@ -931,7 +960,7 @@ fun ThermalReceiptDialog(
                     color = Color.White,
                     border = BorderStroke(1.dp, Slate300),
                     shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier.fillMaxWidth().heightIn(max = 420.dp)
+                    modifier = Modifier.fillMaxWidth().heightIn(max = 390.dp)
                 ) {
                     Text(
                         text = receiptText,
@@ -942,14 +971,34 @@ fun ThermalReceiptDialog(
                         modifier = Modifier.verticalScroll(rememberScrollState()).padding(12.dp)
                     )
                 }
-                Button(
-                    onClick = onDismiss,
-                    modifier = Modifier.fillMaxWidth().height(48.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = Navy900, contentColor = Cyan400)
-                ) {
-                    Icon(Icons.Filled.Print, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(8.dp))
-                    Text("Tutup Preview Struk")
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                    Button(
+                        onClick = {
+                            isPrinting = true
+                            scope.launch {
+                                val res = ThermalPrinterHelper.sendToConfiguredPrinter(
+                                    context, receiptText, config, "ArturPOS-${transaction.billNumber}"
+                                )
+                                isPrinting = false
+                                onToast(res.message)
+                            }
+                        },
+                        enabled = !isPrinting,
+                        modifier = Modifier.weight(1.4f).height(48.dp).testTag("receipt_print_button"),
+                        colors = ButtonDefaults.buttonColors(containerColor = Navy900, contentColor = Cyan400)
+                    ) {
+                        Icon(Icons.Filled.Print, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(if (isPrinting) "Mencetak..." else "Cetak Bill", fontWeight = FontWeight.ExtraBold)
+                    }
+                    OutlinedButton(
+                        onClick = {
+                            ThermalPrinterHelper.shareText(context, "Struk ${transaction.billNumber}", receiptText)
+                        },
+                        modifier = Modifier.height(48.dp)
+                    ) {
+                        Icon(Icons.Filled.Share, contentDescription = "Bagikan struk", modifier = Modifier.size(18.dp))
+                    }
                 }
             }
         }

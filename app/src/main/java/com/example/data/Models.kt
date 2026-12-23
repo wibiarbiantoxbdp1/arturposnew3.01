@@ -36,10 +36,14 @@ data class StoreConfig(
     val receiptHeader: String = "SELAMAT DATANG DI ARTUR POS\nBelanja Mudah, Cepat & Terpercaya",
     val receiptFooter: String = "Terima kasih atas kunjungan Anda!\nBarang yang sudah dibeli tidak dapat ditukar.",
     val paperSize: String = "80mm", // 58mm, 80mm
-    val printerMode: String = "bluetooth", // browser/bluetooth/tcp/serial
-    val printerTcpHost: String = "127.0.0.1",
+    val printerMode: String = "system", // system, bluetooth, tcp
+    val printerTcpHost: String = "192.168.1.100",
     val printerTcpPort: String = "9100",
     val printerBluetoothName: String = "",
+    val printerBluetoothAddress: String = "",
+    val printerFeedLines: Int = 3,
+    val printerCopies: Int = 1,
+    val printerAutoPrintOnCheckout: Boolean = false,
     val autoCut: Boolean = true,
     val drawerKick: Boolean = true,
     val requireOpenShift: Boolean = true,
@@ -503,9 +507,31 @@ data class ArturPosState(
     val wasteLogs: List<WasteLog> = emptyList(),
     val journalEntries: List<JournalEntry> = emptyList(),
     val attendanceLogs: List<AttendanceLog> = emptyList(),
+    val reportTemplates: Map<String, ReportTemplate> = emptyMap(),
     val queueSequence: Int = 1,
     val billSequence: Int = 1,
     val shiftSequence: Int = 1
+)
+
+@Serializable
+data class ReportTemplate(
+    val reportId: String,
+    val customTitle: String,
+    val subtitle: String = "Laporan Resmi Operasional & Keuangan Outlet",
+    val headerNote: String = "Dokumen ini dicetak secara otomatis oleh sistem ARTUR POS ERP.",
+    val footerNote: String = "Validasi Internal — Harap simpan sebagai arsip pembukuan outlet.",
+    val accentColorHex: String = "#0B132B",
+    val paperFormat: String = "A4_PORTRAIT", // A4_PORTRAIT, A4_LANDSCAPE, THERMAL_80MM, THERMAL_58MM
+    val showStoreLogo: Boolean = true,
+    val showStoreContact: Boolean = true,
+    val showSummaryCards: Boolean = true,
+    val showSignatureBlock: Boolean = true,
+    val showRowNumbers: Boolean = true,
+    val zebraStriping: Boolean = true,
+    val sigLeftTitle: String = "Dibuat Oleh (Kasir / Admin)",
+    val sigRightTitle: String = "Disetujui Oleh (Manager / Owner)",
+    val activeFields: List<String> = emptyList(),
+    val customFieldLabels: Map<String, String> = emptyMap()
 )
 
 data class CartTotals(

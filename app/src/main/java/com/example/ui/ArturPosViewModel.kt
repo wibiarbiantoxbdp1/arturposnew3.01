@@ -730,18 +730,23 @@ class ArturPosViewModel(application: Application) : AndroidViewModel(application
                 activeTableIdForPos = null,
                 activeOpenBillIdForPos = null,
                 lastCompletedReceipt = tx,
-                showReceiptDialog = true
+                showReceiptDialog = true,
+                shouldAutoPrintReceipt = st.config.printerAutoPrintOnCheckout
             )
         }
         showToast("Bill $billNo selesai! Kembalian ${formatRupiah(change)}")
     }
 
+    fun consumeAutoPrintReceipt() {
+        _uiState.update { it.copy(shouldAutoPrintReceipt = false) }
+    }
+
     fun dismissReceiptDialog() {
-        _uiState.update { it.copy(showReceiptDialog = false) }
+        _uiState.update { it.copy(showReceiptDialog = false, shouldAutoPrintReceipt = false) }
     }
 
     fun previewReceipt(tx: Transaction) {
-        _uiState.update { it.copy(lastCompletedReceipt = tx, showReceiptDialog = true) }
+        _uiState.update { it.copy(lastCompletedReceipt = tx, showReceiptDialog = true, shouldAutoPrintReceipt = false) }
     }
 
     fun voidTransaction(txId: String, reason: String) {
@@ -1275,6 +1280,24 @@ class ArturPosViewModel(application: Application) : AndroidViewModel(application
     fun updateConfig(updater: (StoreConfig) -> StoreConfig) {
         persist { st -> st.copy(config = updater(st.config)) }
         showToast("Pengaturan toko berhasil disimpan")
+    }
+
+    fun saveReportTemplate(template: ReportTemplate) {
+        persist { st ->
+            val updated = st.reportTemplates.toMutableMap()
+            updated[template.reportId] = template
+            st.copy(reportTemplates = updated)
+        }
+        showToast("Template desain laporan disimpan")
+    }
+
+    fun resetReportTemplate(reportId: String) {
+        persist { st ->
+            val updated = st.reportTemplates.toMutableMap()
+            updated.remove(reportId)
+            st.copy(reportTemplates = updated)
+        }
+        showToast("Template laporan dikembalikan ke default")
     }
 
     fun resetAllData() {
