@@ -55,6 +55,8 @@ data class StoreConfig(
     val aiApiKey: String = "",
     val supabaseUrl: String = "",
     val darkMode: Boolean = false,
+    val showMenuImages: Boolean = true,
+    val selfOrderBaseUrl: String = "https://order.arturpos.id",
     val printLayout: PrintLayout = PrintLayout()
 )
 
@@ -97,7 +99,9 @@ data class Product(
     val isTaxable: Boolean = true,
     val division: String = "FNB", // FNB or RETAIL
     val drawableKey: String = "", // matches bundled drawable name for hero products
-    val active: Boolean = true
+    val active: Boolean = true,
+    val imagePath: String = "", // local file path for uploaded menu image
+    val showImage: Boolean = true // toggle image visibility on POS & QR Self-Order
 )
 
 @Serializable

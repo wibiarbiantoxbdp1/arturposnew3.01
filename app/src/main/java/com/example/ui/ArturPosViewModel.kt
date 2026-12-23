@@ -936,6 +936,78 @@ class ArturPosViewModel(application: Application) : AndroidViewModel(application
         showToast("Meja ditandai menunggu bill")
     }
 
+    fun scanBarcodeToCart(rawCode: String): Boolean {
+        val query = rawCode.trim()
+        if (query.isBlank()) return false
+        val matched = _uiState.value.state.products.firstOrNull { p ->
+            p.active && (
+                (p.barcode.isNotBlank() && p.barcode.equals(query, ignoreCase = true)) ||
+                    p.sku.equals(query, ignoreCase = true) ||
+                    p.id.equals(query, ignoreCase = true)
+                )
+        }
+        return if (matched != null) {
+            addProductToCart(matched)
+            showToast("Scan sukses: ${matched.name} (+1)")
+            true
+        } else {
+            updatePosSearch(query)
+            showToast("Barcode '$query' belum terdaftar di katalog")
+            false
+        }
+    }
+
+    fun submitQrSelfOrder(tableId: String, customerName: String, items: List<CartItem>) {
+        if (items.isEmpty()) return
+        val tbl = _uiState.value.state.tables.firstOrNull { it.id == tableId } ?: return
+        val billId = tbl.activeBillId ?: uid("bill")
+        persist { st ->
+            val existing = st.openBills.firstOrNull { it.id == billId && it.status == "OPEN" }
+            val updatedBills = if (existing != null) {
+                st.openBills.map {
+                    if (it.id == billId) it.copy(
+                        items = it.items + items,
+                        customerName = customerName.ifBlank { it.customerName },
+                        source = "QR_SELF_ORDER"
+                    ) else it
+                }
+            } else {
+                listOf(
+                    OpenBill(
+                        id = billId,
+                        tableId = tbl.id,
+                        tableNumber = tbl.tableNumber,
+                        customerName = customerName.ifBlank { "Tamu Meja ${tbl.tableNumber}" },
+                        items = items,
+                        source = "QR_SELF_ORDER",
+                        status = "OPEN"
+                    )
+                ) + st.openBills
+            }
+            val updatedTables = st.tables.map {
+                if (it.id == tbl.id) it.copy(
+                    status = "TERISI",
+                    activeBillId = billId,
+                    updatedAtMs = System.currentTimeMillis()
+                ) else it
+            }
+            val kdsTicket = KdsOrder(
+                id = uid("kds"),
+                billId = billId,
+                tableNumber = tbl.tableNumber,
+                customerName = "${customerName.ifBlank { "Tamu" }} (QR)",
+                items = items,
+                status = "ANTRI"
+            )
+            st.copy(
+                openBills = updatedBills,
+                tables = updatedTables,
+                kdsOrders = listOf(kdsTicket) + st.kdsOrders
+            )
+        }
+        showToast("QR Self-Order Meja ${tbl.tableNumber} masuk ke KDS Dapur & Open Bill!")
+    }
+
     fun advanceKdsStatus(orderId: String) {
         persist { st ->
             st.copy(

@@ -38,11 +38,12 @@ import androidx.compose.ui.window.Dialog
 import com.example.data.*
 import com.example.ui.ArturPosViewModel
 import com.example.ui.PosUiState
+import com.example.ui.components.BarcodeScannerDialog
+import com.example.ui.components.ProductImageBox
 import com.example.ui.theme.*
 import com.example.util.ThermalPrinterHelper
 import com.example.util.buildThermalReceiptText
 import com.example.util.formatRupiah
-import com.example.util.productDrawableRes
 import kotlinx.coroutines.launch
 
 @Composable
@@ -60,6 +61,7 @@ fun PosScreen(
     var showCartSheet by remember { mutableStateOf(false) }
     var showHoldDialog by remember { mutableStateOf(false) }
     var showTableSendDialog by remember { mutableStateOf(false) }
+    var showBarcodeScanner by remember { mutableStateOf(false) }
     var editingCartIdx by remember { mutableStateOf<Int?>(null) }
 
     val filteredProducts = remember(ui.state.products, ui.posSelectedClassId, ui.posSearchQuery) {
@@ -87,6 +89,7 @@ fun PosScreen(
                     ui = ui,
                     products = filteredProducts,
                     viewModel = viewModel,
+                    onOpenScanner = { showBarcodeScanner = true },
                     modifier = Modifier.weight(1.4f)
                 )
                 PosCartPane(
@@ -106,6 +109,7 @@ fun PosScreen(
                     ui = ui,
                     products = filteredProducts,
                     viewModel = viewModel,
+                    onOpenScanner = { showBarcodeScanner = true },
                     bottomPadding = if (ui.cart.isNotEmpty()) 96.dp else 16.dp,
                     modifier = Modifier
                         .fillMaxSize()
@@ -331,6 +335,16 @@ fun PosScreen(
             )
         }
     }
+
+    if (showBarcodeScanner) {
+        BarcodeScannerDialog(
+            title = "Scan Barcode Kasir",
+            subtitle = "Arahkan kamera ke barcode/SKU — item otomatis masuk keranjang",
+            continuousMode = true,
+            onScanned = { code -> viewModel.scanBarcodeToCart(code) },
+            onDismiss = { showBarcodeScanner = false }
+        )
+    }
 }
 
 @Composable
@@ -338,6 +352,7 @@ private fun PosCatalogPane(
     ui: PosUiState,
     products: List<Product>,
     viewModel: ArturPosViewModel,
+    onOpenScanner: () -> Unit,
     bottomPadding: androidx.compose.ui.unit.Dp = 12.dp,
     modifier: Modifier = Modifier
 ) {
@@ -367,29 +382,46 @@ private fun PosCatalogPane(
             }
         }
 
-        // Search input
-        OutlinedTextField(
-            value = ui.posSearchQuery,
-            onValueChange = { viewModel.updatePosSearch(it) },
-            placeholder = { Text("Cari menu, SKU, atau scan barcode...") },
-            leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
-            trailingIcon = {
-                if (ui.posSearchQuery.isNotBlank()) {
-                    IconButton(onClick = { viewModel.updatePosSearch("") }) {
-                        Icon(Icons.Filled.Close, contentDescription = "Hapus pencarian")
+        // Search input + Camera Barcode Scanner button
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            OutlinedTextField(
+                value = ui.posSearchQuery,
+                onValueChange = { viewModel.updatePosSearch(it) },
+                placeholder = { Text("Cari menu, SKU, atau barcode...") },
+                leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+                trailingIcon = {
+                    if (ui.posSearchQuery.isNotBlank()) {
+                        IconButton(onClick = { viewModel.updatePosSearch("") }) {
+                            Icon(Icons.Filled.Close, contentDescription = "Hapus pencarian")
+                        }
                     }
-                }
-            },
-            singleLine = true,
-            shape = RoundedCornerShape(14.dp),
-            modifier = Modifier
-                .fillMaxWidth()
-                .testTag("pos_search_input"),
-            colors = OutlinedTextFieldDefaults.colors(
-                focusedContainerColor = MaterialTheme.colorScheme.surface,
-                unfocusedContainerColor = MaterialTheme.colorScheme.surface
+                },
+                singleLine = true,
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier
+                    .weight(1f)
+                    .testTag("pos_search_input"),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedContainerColor = MaterialTheme.colorScheme.surface,
+                    unfocusedContainerColor = MaterialTheme.colorScheme.surface
+                )
             )
-        )
+            FilledIconButton(
+                onClick = onOpenScanner,
+                modifier = Modifier.size(52.dp).testTag("pos_scan_barcode_button"),
+                shape = RoundedCornerShape(14.dp),
+                colors = IconButtonDefaults.filledIconButtonColors(
+                    containerColor = Navy900,
+                    contentColor = Cyan400
+                )
+            ) {
+                Icon(Icons.Filled.QrCodeScanner, contentDescription = "Scan barcode pakai kamera HP")
+            }
+        }
 
         // Category chips
         LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -450,6 +482,7 @@ private fun PosCatalogPane(
             items(products, key = { it.id }) { prod ->
                 ProductCard(
                     product = prod,
+                    showMenuImagesGlobal = ui.state.config.showMenuImages,
                     onClick = { viewModel.addProductToCart(prod) }
                 )
             }
@@ -460,10 +493,11 @@ private fun PosCatalogPane(
 @Composable
 private fun ProductCard(
     product: Product,
+    showMenuImagesGlobal: Boolean = true,
     onClick: () -> Unit
 ) {
-    val imgRes = productDrawableRes(product.drawableKey)
     val lowStock = product.stock <= product.minStock
+    val displayImageArea = showMenuImagesGlobal && product.showImage
     Card(
         modifier = Modifier
             .fillMaxWidth()
@@ -475,71 +509,66 @@ private fun ProductCard(
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
     ) {
         Column {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(104.dp)
-                    .background(
-                        Brush.linearGradient(
-                            if (product.division == "FNB") listOf(Navy900, Brand700)
-                            else listOf(Slate800, Slate600)
-                        )
-                    )
-            ) {
-                if (imgRes != null) {
-                    Image(
-                        painter = painterResource(id = imgRes),
-                        contentDescription = product.name,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize()
-                    )
-                } else {
-                    Column(
-                        modifier = Modifier.align(Alignment.Center),
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        Icon(
-                            imageVector = if (product.division == "FNB") Icons.Filled.RestaurantMenu else Icons.Filled.Inventory2,
-                            contentDescription = null,
-                            tint = Cyan400,
-                            modifier = Modifier.size(30.dp)
-                        )
-                        Spacer(Modifier.height(4.dp))
-                        Text(product.sku, style = MaterialTheme.typography.labelSmall, color = Slate200)
-                    }
-                }
-
-                // Stock pill
+            if (displayImageArea) {
                 Box(
                     modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .padding(6.dp)
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(if (lowStock) Rose600 else Navy900.copy(alpha = 0.85f))
-                        .padding(horizontal = 6.dp, vertical = 2.dp)
+                        .fillMaxWidth()
+                        .height(104.dp)
                 ) {
-                    Text(
-                        text = "Stok ${product.stock}",
-                        color = Color.White,
-                        style = MaterialTheme.typography.labelSmall
+                    ProductImageBox(
+                        product = product,
+                        showMenuImagesGlobal = showMenuImagesGlobal,
+                        modifier = Modifier.fillMaxSize()
                     )
-                }
 
-                if (product.promoPercent > 0) {
+                    // Stock pill
                     Box(
                         modifier = Modifier
-                            .align(Alignment.TopStart)
+                            .align(Alignment.TopEnd)
                             .padding(6.dp)
                             .clip(RoundedCornerShape(8.dp))
-                            .background(Amber500)
+                            .background(if (lowStock) Rose600 else Navy900.copy(alpha = 0.85f))
                             .padding(horizontal = 6.dp, vertical = 2.dp)
                     ) {
                         Text(
-                            text = "-${product.promoPercent.toInt()}%",
-                            color = Navy950,
+                            text = "Stok ${product.stock}",
+                            color = Color.White,
                             style = MaterialTheme.typography.labelSmall
                         )
                     }
+
+                    if (product.promoPercent > 0) {
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.TopStart)
+                                .padding(6.dp)
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(Amber500)
+                                .padding(horizontal = 6.dp, vertical = 2.dp)
+                        ) {
+                            Text(
+                                text = "-${product.promoPercent.toInt()}%",
+                                color = Navy950,
+                                style = MaterialTheme.typography.labelSmall
+                            )
+                        }
+                    }
+                }
+            } else {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(if (product.division == "FNB") Navy900.copy(alpha = 0.08f) else Slate200.copy(alpha = 0.5f))
+                        .padding(horizontal = 10.dp, vertical = 6.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(product.sku, style = MaterialTheme.typography.labelSmall, color = Brand600)
+                    Text(
+                        "Stok ${product.stock}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (lowStock) Rose600 else Emerald600
+                    )
                 }
             }
 

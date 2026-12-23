@@ -175,6 +175,8 @@ fun SettingsScreen(ui: PosUiState, viewModel: ArturPosViewModel) {
     var storePhone by remember(cfg.storePhone) { mutableStateOf(cfg.storePhone) }
     var taxPct by remember(cfg.defaultTaxPercent) { mutableStateOf(cfg.defaultTaxPercent.toInt().toString()) }
     var servicePct by remember(cfg.defaultServicePercent) { mutableStateOf(cfg.defaultServicePercent.toInt().toString()) }
+    var selfOrderUrl by remember(cfg.selfOrderBaseUrl) { mutableStateOf(cfg.selfOrderBaseUrl) }
+    var showMenuImages by remember(cfg.showMenuImages) { mutableStateOf(cfg.showMenuImages) }
     var licenseInput by remember { mutableStateOf("") }
     var showResetConfirm by remember { mutableStateOf(false) }
 
@@ -193,13 +195,32 @@ fun SettingsScreen(ui: PosUiState, viewModel: ArturPosViewModel) {
             ) {
                 Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)) {
                     Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Text("Profil Outlet & Pajak", style = MaterialTheme.typography.titleMedium)
+                        Text("Profil Outlet, Gambar Menu & QR", style = MaterialTheme.typography.titleMedium)
                         OutlinedTextField(value = storeName, onValueChange = { storeName = it }, label = { Text("Nama Toko / Outlet") }, modifier = Modifier.fillMaxWidth())
                         OutlinedTextField(value = storeAddress, onValueChange = { storeAddress = it }, label = { Text("Alamat") }, modifier = Modifier.fillMaxWidth())
                         OutlinedTextField(value = storePhone, onValueChange = { storePhone = it }, label = { Text("Telepon") }, modifier = Modifier.fillMaxWidth())
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             OutlinedTextField(value = taxPct, onValueChange = { taxPct = it.filter(Char::isDigit) }, label = { Text("Pajak PB1/PPN %") }, modifier = Modifier.weight(1f))
                             OutlinedTextField(value = servicePct, onValueChange = { servicePct = it.filter(Char::isDigit) }, label = { Text("Service Charge %") }, modifier = Modifier.weight(1f))
+                        }
+                        OutlinedTextField(
+                            value = selfOrderUrl,
+                            onValueChange = { selfOrderUrl = it },
+                            label = { Text("URL Dasar QR Self-Order Meja") },
+                            supportingText = { Text("Dipakai sebagai tautan QR code di setiap meja", style = MaterialTheme.typography.labelSmall) },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text("Tampilkan Gambar Menu", fontWeight = FontWeight.Bold)
+                                Text("Aktifkan foto produk di layar Kasir & Menu QR Self-Order", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            Switch(checked = showMenuImages, onCheckedChange = { showMenuImages = it })
                         }
                         Button(
                             onClick = {
@@ -209,7 +230,9 @@ fun SettingsScreen(ui: PosUiState, viewModel: ArturPosViewModel) {
                                         storeAddress = storeAddress,
                                         storePhone = storePhone,
                                         defaultTaxPercent = taxPct.toDoubleOrNull() ?: it.defaultTaxPercent,
-                                        defaultServicePercent = servicePct.toDoubleOrNull() ?: it.defaultServicePercent
+                                        defaultServicePercent = servicePct.toDoubleOrNull() ?: it.defaultServicePercent,
+                                        selfOrderBaseUrl = selfOrderUrl.trim().ifBlank { "https://order.arturpos.id" },
+                                        showMenuImages = showMenuImages
                                     )
                                 }
                             },

@@ -18,11 +18,24 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.filled.AddPhotoAlternate
+import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.filled.QrCodeScanner
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import com.example.data.Product
 import com.example.data.RawMaterial
 import com.example.ui.ArturPosViewModel
 import com.example.ui.PosUiState
+import com.example.ui.components.BarcodeScannerDialog
+import com.example.ui.components.ProductImageBox
 import com.example.ui.theme.*
+import com.example.util.MediaAndQrHelper
 import com.example.util.formatRupiah
 import java.util.UUID
 
@@ -43,11 +56,26 @@ fun ProductsBomScreen(ui: PosUiState, viewModel: ArturPosViewModel) {
         when (tab) {
             0 -> {
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    Text("Master Menu & Harga", style = MaterialTheme.typography.titleMedium)
-                    Button(onClick = { showAddProduct = true }, colors = ButtonDefaults.buttonColors(containerColor = Navy900, contentColor = Cyan400)) {
-                        Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(4.dp))
-                        Text("Produk")
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Master Menu & Harga", style = MaterialTheme.typography.titleMedium)
+                        Text(
+                            if (ui.state.config.showMenuImages) "Foto menu aktif di Kasir & QR" else "Foto menu disembunyikan",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (ui.state.config.showMenuImages) Emerald600 else Slate400
+                        )
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Switch(
+                            checked = ui.state.config.showMenuImages,
+                            onCheckedChange = { checked ->
+                                viewModel.updateConfig { it.copy(showMenuImages = checked) }
+                            }
+                        )
+                        Button(onClick = { showAddProduct = true }, modifier = Modifier.height(48.dp), colors = ButtonDefaults.buttonColors(containerColor = Navy900, contentColor = Cyan400)) {
+                            Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text("Produk")
+                        }
                     }
                 }
                 LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.weight(1f)) {
@@ -58,12 +86,28 @@ fun ProductsBomScreen(ui: PosUiState, viewModel: ArturPosViewModel) {
                             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
                         ) {
-                            Row(modifier = Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                ProductImageBox(
+                                    product = prod,
+                                    showMenuImagesGlobal = ui.state.config.showMenuImages,
+                                    compact = true,
+                                    modifier = Modifier
+                                        .size(62.dp)
+                                        .clip(RoundedCornerShape(12.dp))
+                                )
                                 Column(modifier = Modifier.weight(1f)) {
-                                    Text("${prod.sku} • ${prod.division}", style = MaterialTheme.typography.labelSmall, color = Brand600)
+                                    Text("${prod.sku} • ${prod.division}" + if (prod.barcode.isNotBlank()) " • #${prod.barcode}" else "", style = MaterialTheme.typography.labelSmall, color = Brand600)
                                     Text(prod.name, fontWeight = FontWeight.ExtraBold)
                                     Text("Jual: ${formatRupiah(prod.price)} • HPP: ${formatRupiah(prod.cost)} (Margin $marginPct%)", style = MaterialTheme.typography.bodySmall, fontFamily = JetBrainsMonoFontFamily)
-                                    Text("Stok: ${prod.stock} (Min ${prod.minStock})", style = MaterialTheme.typography.bodySmall, color = if (prod.stock <= prod.minStock) Rose600 else Emerald600)
+                                    Text(
+                                        "Stok: ${prod.stock} (Min ${prod.minStock})" + if (!prod.showImage) " • Tanpa Foto" else "",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = if (prod.stock <= prod.minStock) Rose600 else Emerald600
+                                    )
                                 }
                                 IconButton(onClick = { editingProduct = prod }) {
                                     Icon(Icons.Filled.Edit, contentDescription = "Edit produk")
@@ -139,24 +183,135 @@ fun ProductsBomScreen(ui: PosUiState, viewModel: ArturPosViewModel) {
     }
 
     if (showAddProduct || editingProduct != null) {
+        val context = LocalContext.current
         val base = editingProduct
         var name by remember { mutableStateOf(base?.name ?: "") }
         var sku by remember { mutableStateOf(base?.sku ?: "MNU-${ui.state.products.size + 1}") }
+        var barcode by remember { mutableStateOf(base?.barcode ?: "") }
         var price by remember { mutableStateOf(base?.price?.toString() ?: "25000") }
         var cost by remember { mutableStateOf(base?.cost?.toString() ?: "10000") }
         var stock by remember { mutableStateOf(base?.stock?.toString() ?: "25") }
         var division by remember { mutableStateOf(base?.division ?: "FNB") }
+        var imagePath by remember { mutableStateOf(base?.imagePath ?: "") }
+        var showImage by remember { mutableStateOf(base?.showImage ?: true) }
+        var showBarcodeScanner by remember { mutableStateOf(false) }
+
+        val photoPickerLauncher = rememberLauncherForActivityResult(
+            contract = ActivityResultContracts.PickVisualMedia()
+        ) { uri ->
+            if (uri != null) {
+                val saved = MediaAndQrHelper.saveMenuImageFromUri(context, uri, sku.ifBlank { "menu" })
+                if (saved != null) {
+                    if (imagePath.isNotBlank() && imagePath != base?.imagePath) {
+                        MediaAndQrHelper.deleteMenuImage(imagePath)
+                    }
+                    imagePath = saved
+                    showImage = true
+                    viewModel.showToast("Foto menu berhasil diunggah")
+                } else {
+                    viewModel.showToast("Gagal membaca file gambar")
+                }
+            }
+        }
+
+        val previewProd = Product(
+            id = base?.id ?: "preview",
+            sku = sku,
+            barcode = barcode,
+            name = name,
+            classId = base?.classId ?: "",
+            groupId = base?.groupId ?: "",
+            price = price.toLongOrNull() ?: 0L,
+            cost = cost.toLongOrNull() ?: 0L,
+            stock = stock.toIntOrNull() ?: 0,
+            division = division,
+            drawableKey = base?.drawableKey ?: "",
+            imagePath = imagePath,
+            showImage = showImage
+        )
 
         AlertDialog(
             onDismissRequest = { showAddProduct = false; editingProduct = null },
             title = { Text(if (base == null) "Tambah Produk Baru" else "Edit Produk") },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(value = sku, onValueChange = { sku = it.uppercase() }, label = { Text("SKU") }, singleLine = true)
-                    OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Nama Produk / Menu") }, singleLine = true)
-                    OutlinedTextField(value = price, onValueChange = { price = it.filter(Char::isDigit) }, label = { Text("Harga Jual (Rp)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true)
-                    OutlinedTextField(value = cost, onValueChange = { cost = it.filter(Char::isDigit) }, label = { Text("HPP / Modal (Rp)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true)
-                    OutlinedTextField(value = stock, onValueChange = { stock = it.filter(Char::isDigit) }, label = { Text("Stok Awal") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true)
+                Column(
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    // Photo upload & visibility controls
+                    Surface(
+                        color = MaterialTheme.colorScheme.surfaceVariant,
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                ProductImageBox(
+                                    product = previewProd,
+                                    showMenuImagesGlobal = true,
+                                    compact = true,
+                                    modifier = Modifier.size(68.dp).clip(RoundedCornerShape(12.dp))
+                                )
+                                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Button(
+                                        onClick = {
+                                            photoPickerLauncher.launch(
+                                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                                            )
+                                        },
+                                        modifier = Modifier.fillMaxWidth().height(48.dp).testTag("upload_menu_photo_button"),
+                                        colors = ButtonDefaults.buttonColors(containerColor = Navy900, contentColor = Cyan400)
+                                    ) {
+                                        Icon(Icons.Filled.AddPhotoAlternate, contentDescription = null, modifier = Modifier.size(16.dp))
+                                        Spacer(Modifier.width(6.dp))
+                                        Text(if (imagePath.isBlank()) "Upload Foto" else "Ganti Foto", maxLines = 1)
+                                    }
+                                    if (imagePath.isNotBlank()) {
+                                        OutlinedButton(
+                                            onClick = { imagePath = "" },
+                                            modifier = Modifier.fillMaxWidth().height(48.dp)
+                                        ) {
+                                            Icon(Icons.Filled.DeleteOutline, contentDescription = null, modifier = Modifier.size(16.dp), tint = Rose600)
+                                            Spacer(Modifier.width(6.dp))
+                                            Text("Hapus Foto", color = Rose600)
+                                        }
+                                    }
+                                }
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text("Tampilkan gambar di Kasir & QR", style = MaterialTheme.typography.bodySmall)
+                                Switch(checked = showImage, onCheckedChange = { showImage = it })
+                            }
+                        }
+                    }
+
+                    OutlinedTextField(value = sku, onValueChange = { sku = it.uppercase() }, label = { Text("SKU") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        OutlinedTextField(
+                            value = barcode,
+                            onValueChange = { barcode = it },
+                            label = { Text("Barcode / EAN") },
+                            singleLine = true,
+                            modifier = Modifier.weight(1f)
+                        )
+                        FilledTonalIconButton(
+                            onClick = { showBarcodeScanner = true },
+                            modifier = Modifier.size(48.dp).testTag("product_scan_barcode_button")
+                        ) {
+                            Icon(Icons.Filled.QrCodeScanner, contentDescription = "Scan barcode produk")
+                        }
+                    }
+                    OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Nama Produk / Menu") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(value = price, onValueChange = { price = it.filter(Char::isDigit) }, label = { Text("Harga Jual (Rp)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(value = cost, onValueChange = { cost = it.filter(Char::isDigit) }, label = { Text("HPP / Modal (Rp)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(value = stock, onValueChange = { stock = it.filter(Char::isDigit) }, label = { Text("Stok Awal") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true, modifier = Modifier.fillMaxWidth())
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         FilterChip(selected = division == "FNB", onClick = { division = "FNB" }, label = { Text("F&B") })
                         FilterChip(selected = division == "RETAIL", onClick = { division = "RETAIL" }, label = { Text("RETAIL") })
@@ -171,7 +326,7 @@ fun ProductsBomScreen(ui: PosUiState, viewModel: ArturPosViewModel) {
                         Product(
                             id = base?.id ?: "p-${UUID.randomUUID().toString().take(6)}",
                             sku = sku.ifBlank { "SKU-NEW" },
-                            barcode = base?.barcode ?: "",
+                            barcode = barcode.trim(),
                             name = name.ifBlank { "Menu Baru" },
                             classId = base?.classId ?: firstCls,
                             groupId = base?.groupId ?: firstGrp,
@@ -179,7 +334,9 @@ fun ProductsBomScreen(ui: PosUiState, viewModel: ArturPosViewModel) {
                             cost = cost.toLongOrNull() ?: 0L,
                             stock = stock.toIntOrNull() ?: 0,
                             division = division,
-                            drawableKey = base?.drawableKey ?: ""
+                            drawableKey = base?.drawableKey ?: "",
+                            imagePath = imagePath,
+                            showImage = showImage
                         )
                     )
                     showAddProduct = false
@@ -190,6 +347,16 @@ fun ProductsBomScreen(ui: PosUiState, viewModel: ArturPosViewModel) {
                 TextButton(onClick = { showAddProduct = false; editingProduct = null }) { Text("Batal") }
             }
         )
+
+        if (showBarcodeScanner) {
+            BarcodeScannerDialog(
+                title = "Scan Barcode Produk",
+                subtitle = "Arahkan kamera ke barcode kemasan untuk mengisi otomatis",
+                continuousMode = false,
+                onScanned = { scanned -> barcode = scanned },
+                onDismiss = { showBarcodeScanner = false }
+            )
+        }
     }
 
     if (showAddRm) {

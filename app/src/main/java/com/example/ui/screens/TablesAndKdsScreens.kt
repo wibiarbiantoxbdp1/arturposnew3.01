@@ -24,10 +24,14 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import com.example.data.DiningTable
 import com.example.ui.ArturPosViewModel
 import com.example.ui.PosUiState
 import com.example.ui.theme.*
+import com.example.util.MediaAndQrHelper
+import com.example.util.ThermalPrinterHelper
 import com.example.util.formatRupiah
 import com.example.util.minutesSince
 
@@ -36,8 +40,11 @@ fun TablesScreen(ui: PosUiState, viewModel: ArturPosViewModel) {
     val areas = remember(ui.state.tables) {
         listOf("ALL") + ui.state.tables.map { it.areaName }.distinct()
     }
+    val context = LocalContext.current
     var selectedArea by remember { mutableStateOf("ALL") }
     var selectedTable by remember { mutableStateOf<DiningTable?>(null) }
+    var qrTable by remember { mutableStateOf<DiningTable?>(null) }
+    var selfOrderTable by remember { mutableStateOf<DiningTable?>(null) }
     var showAddTable by remember { mutableStateOf(false) }
     var showReserveDialog by remember { mutableStateOf<DiningTable?>(null) }
     var moveFromTable by remember { mutableStateOf<DiningTable?>(null) }
@@ -50,18 +57,32 @@ fun TablesScreen(ui: PosUiState, viewModel: ArturPosViewModel) {
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Column {
+            Column(modifier = Modifier.weight(1f)) {
                 Text("Denah Meja F&B", style = MaterialTheme.typography.headlineSmall)
                 val occupied = ui.state.tables.count { it.status != "KOSONG" }
                 Text("$occupied dari ${ui.state.tables.size} meja aktif / booking", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            Button(
-                onClick = { showAddTable = true },
-                colors = ButtonDefaults.buttonColors(containerColor = Navy900, contentColor = Cyan400)
-            ) {
-                Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(4.dp))
-                Text("Meja")
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                OutlinedButton(
+                    onClick = {
+                        val html = MediaAndQrHelper.buildAllTablesQrSheetHtml(ui.state.config, ui.state.tables)
+                        ThermalPrinterHelper.printHtmlDocument(context, "Semua-QR-Meja", html)
+                        viewModel.showToast("Membuka print lembar QR semua meja")
+                    },
+                    contentPadding = PaddingValues(horizontal = 10.dp),
+                    modifier = Modifier.height(48.dp).testTag("tables_print_all_qr_button")
+                ) {
+                    Icon(Icons.Filled.QrCode2, contentDescription = "Cetak semua QR meja", modifier = Modifier.size(18.dp))
+                }
+                Button(
+                    onClick = { showAddTable = true },
+                    modifier = Modifier.height(48.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = Navy900, contentColor = Cyan400)
+                ) {
+                    Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text("Meja")
+                }
             }
         }
 
@@ -120,6 +141,18 @@ fun TablesScreen(ui: PosUiState, viewModel: ArturPosViewModel) {
                         if (openBill != null) {
                             val est = openBill.items.sumOf { it.price * it.qty }
                             Text(formatRupiah(est), fontFamily = JetBrainsMonoFontFamily, fontWeight = FontWeight.ExtraBold, color = Amber600)
+                            if (openBill.source == "QR_SELF_ORDER") {
+                                Text("Sumber: QR Self-Order", style = MaterialTheme.typography.labelSmall, color = Brand600)
+                            }
+                        }
+                        OutlinedButton(
+                            onClick = { qrTable = tbl },
+                            modifier = Modifier.fillMaxWidth().height(48.dp).testTag("table_qr_button_${tbl.tableNumber}"),
+                            contentPadding = PaddingValues(horizontal = 8.dp)
+                        ) {
+                            Icon(Icons.Filled.QrCode2, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("QR Order", maxLines = 1, fontSize = 12.sp)
                         }
                     }
                 }
@@ -141,6 +174,17 @@ fun TablesScreen(ui: PosUiState, viewModel: ArturPosViewModel) {
                         modifier = Modifier.fillMaxWidth(),
                         colors = ButtonDefaults.buttonColors(containerColor = Navy900, contentColor = Cyan400)
                     ) { Text(if (tbl.activeBillId != null) "Buka Bill di Kasir" else "Input Pesanan di Kasir") }
+                    OutlinedButton(
+                        onClick = {
+                            selectedTable = null
+                            qrTable = tbl
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Icon(Icons.Filled.QrCode2, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("QR Self-Order & Cetak")
+                    }
                     OutlinedButton(
                         onClick = {
                             selectedTable = null
@@ -249,6 +293,31 @@ fun TablesScreen(ui: PosUiState, viewModel: ArturPosViewModel) {
                 }
             },
             confirmButton = { TextButton(onClick = { moveFromTable = null }) { Text("Batal") } }
+        )
+    }
+
+    qrTable?.let { tbl ->
+        TableQrCodeDialog(
+            table = tbl,
+            config = ui.state.config,
+            onOpenSelfOrderPreview = {
+                qrTable = null
+                selfOrderTable = tbl
+            },
+            onToast = { viewModel.showToast(it) },
+            onDismiss = { qrTable = null }
+        )
+    }
+
+    selfOrderTable?.let { tbl ->
+        QrSelfOrderCustomerDialog(
+            table = tbl,
+            ui = ui,
+            onSubmitOrder = { guestName, items ->
+                viewModel.submitQrSelfOrder(tbl.id, guestName, items)
+                selfOrderTable = null
+            },
+            onDismiss = { selfOrderTable = null }
         )
     }
 }
