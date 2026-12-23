@@ -1,0 +1,17 @@
+<resources>
+    <string name="app_name">Artur POS</string>
+    <string name="app_tagline">Modern Point of Sales, Inventory, Retail &amp; F&amp;B Accounting</string>
+    <string name="login_button">Masuk ke Sistem Kasir</string>
+    <string name="username_label">Username / User ID</string>
+    <string name="pin_label">PIN / Password</string>
+    <string name="quick_login_label">Login Cepat Akun Aktif:</string>
+    <string name="license_locked_title">Aplikasi Kasir Terkunci Sementara</string>
+    <string name="license_unlock_button">Aktivasi Kode Lisensi &amp; Buka Aplikasi</string>
+    <string name="ai_assistant_title">Panduan Kasir &amp; Owner AI</string>
+    <string name="ai_assistant_button">Bantuan AI</string>
+    <string name="cd_app_logo">Logo Artur POS</string>
+    <string name="cd_menu">Buka menu navigasi</string>
+    <string name="cd_toggle_theme">Ganti tema gelap atau terang</string>
+    <string name="cd_logout">Keluar akun</string>
+    <string name="cd_product_image">Foto produk</string>
+</resources>

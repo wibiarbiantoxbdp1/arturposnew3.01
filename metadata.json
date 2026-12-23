@@ -1,0 +1,6 @@
+{
+  "name": "Artur POS",
+  "description": "Modern Point of Sales, Retail & F&B ERP with KDS, Table Management, Inventory BOM, PSAK Accounting, CRM Loyalty, RBAC, and In-App Guide Assistant.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
